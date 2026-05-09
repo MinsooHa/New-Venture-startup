@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+<title>PawKids Map · Demo</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    --navy: #2c3e6b;
+    --navy-soft: #4a6394;
+    --yellow: #ffc857;
+    --beige: #f4e0c1;
+    --blue-soft: #cfe3f5;
+    --green: #57b894;
+    --bg: #f6f7fb;
+    --card: #ffffff;
+    --text: #1f2440;
+    --text-soft: #6a7196;
+    --border: #e3e6f0;
+    --shadow: 0 4px 16px rgba(44,62,107,0.10);
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    overflow: hidden;
+  }
+  /* ===== Layout ===== */
+  .app { display: flex; flex-direction: column; height: 100vh; max-width: 480px; margin: 0 auto; background: var(--card); box-shadow: 0 0 24px rgba(44,62,107,0.08); position: relative; }
+  @media (min-width: 600px) { .app { max-width: 480px; height: 100vh; border-left: 1px solid var(--border); border-right: 1px solid var(--border); } }
+
+  /* ===== Header ===== */
+  .header {
+    padding: 14px 16px 10px;
+    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-soft) 100%);
+    color: #fff;
+    flex-shrink: 0;
+    z-index: 10;
+  }
+  .brand { display: flex; align-items: center; justify-content: space-between; }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .brand .emoji { font-size: 22px; margin-right: 6px; }
+  .brand .tag { font-size: 11px; color: var(--yellow); font-weight: 500; margin-top: 2px; letter-spacing: 0.2px; }
+  .gear { background: rgba(255,255,255,0.15); border: none; color: #fff; width: 32px; height: 32px; border-radius: 50%; font-size: 14px; cursor: pointer; }
+
+  /* ===== Search & Filters ===== */
+  .controls { padding: 10px 14px 12px; background: #fff; border-bottom: 1px solid var(--border); flex-shrink: 0; z-index: 9; }
+  .search {
+    display: flex; align-items: center; gap: 8px;
+    background: #f0f2f8; border-radius: 10px; padding: 9px 12px; margin-bottom: 10px;
+  }
+  .search input { flex: 1; border: none; background: transparent; font-size: 14px; outline: none; font-family: inherit; color: var(--text); }
+  .search input::placeholder { color: var(--text-soft); }
+  .search-icon { color: var(--text-soft); font-size: 14px; }
+
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filter-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 7px 12px; border-radius: 18px; border: 1.5px solid var(--border);
+    background: #fff; font-size: 12.5px; font-weight: 500; color: var(--text-soft);
+    cursor: pointer; transition: all 0.18s ease; user-select: none;
+    font-family: inherit;
+  }
+  .filter-chip:hover { border-color: var(--navy-soft); }
+  .filter-chip.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .filter-chip.active.pet { background: #b08762; border-color: #b08762; }
+  .filter-chip.active.kid { background: #5a9bd4; border-color: #5a9bd4; }
+  .filter-chip.active.verified { background: var(--green); border-color: var(--green); }
+
+  /* ===== Map ===== */
+  .map-wrap { flex: 1; position: relative; min-height: 0; }
+  #map { width: 100%; height: 100%; background: #e7ecf3; }
+
+  /* Custom marker pins */
+  .pawkid-pin {
+    background: #fff;
+    border: 2.5px solid var(--navy);
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 8px rgba(44,62,107,0.3);
+    cursor: pointer;
+    transition: transform 0.2s ease;
+  }
+  .pawkid-pin:hover { transform: rotate(-45deg) scale(1.1); }
+  .pawkid-pin .icons { transform: rotate(45deg); font-size: 14px; line-height: 1; white-space: nowrap; }
+  .pawkid-pin.pet { border-color: #b08762; background: #fff5e8; }
+  .pawkid-pin.kid { border-color: #5a9bd4; background: #e9f3fb; }
+  .pawkid-pin.both { border-color: var(--navy); background: linear-gradient(135deg, #fff5e8 0%, #e9f3fb 100%); }
+  .pawkid-pin.verified::after {
+    content: "✓"; position: absolute; top: -4px; right: -4px;
+    background: var(--green); color: #fff; font-size: 10px; font-weight: bold;
+    width: 16px; height: 16px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    transform: rotate(45deg); border: 2px solid #fff;
+  }
+
+  /* Legend */
+  .legend {
+    position: absolute; top: 12px; right: 12px;
+    background: #fff; border-radius: 10px; padding: 8px 10px;
+    box-shadow: var(--shadow); font-size: 11px; color: var(--text-soft);
+    z-index: 500;
+  }
+  .legend-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot-pet { background: #b08762; }
+  .dot-kid { background: #5a9bd4; }
+  .dot-both { background: linear-gradient(135deg,#b08762,#5a9bd4); }
+
+  /* Status bar */
+  .status {
+    position: absolute; top: 12px; left: 12px;
+    background: rgba(255,255,255,0.95); border-radius: 10px; padding: 6px 10px;
+    box-shadow: var(--shadow); font-size: 11.5px; font-weight: 600; color: var(--navy);
+    z-index: 500;
+  }
+  .status .count { color: var(--yellow); background: var(--navy); padding: 1px 6px; border-radius: 10px; margin-right: 4px; }
+
+  /* ===== Slide-up panel ===== */
+  .panel {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: #fff; border-top-left-radius: 20px; border-top-right-radius: 20px;
+    box-shadow: 0 -8px 24px rgba(44,62,107,0.18);
+    transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+    z-index: 1000;
+    max-height: 75%; overflow-y: auto;
+  }
+  .panel.open { transform: translateY(0); }
+  .panel-handle { width: 40px; height: 4px; background: #d1d6e3; border-radius: 2px; margin: 10px auto 0; }
+  .panel-close { position: absolute; top: 14px; right: 14px; background: #f0f2f8; border: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 16px; color: var(--text-soft); }
+
+  .panel-body { padding: 18px 18px 24px; }
+  .place-name { font-size: 19px; font-weight: 700; margin: 4px 0 6px; }
+  .place-meta { font-size: 12.5px; color: var(--text-soft); margin-bottom: 12px; }
+  .place-meta .star { color: var(--yellow); }
+  .place-meta .dot { margin: 0 6px; }
+  .place-cat { display: inline-block; padding: 2px 8px; background: #f0f2f8; border-radius: 10px; font-size: 11px; font-weight: 600; color: var(--navy); margin-right: 6px; }
+
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 5px 10px; border-radius: 14px; font-size: 11.5px; font-weight: 600;
+  }
+  .badge.pet { background: #fff5e8; color: #8a6238; }
+  .badge.kid { background: #e9f3fb; color: #2c5d8a; }
+  .badge.verified { background: #e6f5ee; color: #2d7a5a; }
+  .badge.visits { background: #f0f2f8; color: var(--navy); }
+
+  .info-section { margin-top: 14px; }
+  .info-section h3 {
+    font-size: 13px; font-weight: 700; margin: 0 0 8px; color: var(--navy);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font-size: 12.5px; }
+  .info-grid .row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #eef0f5; }
+  .info-grid .label { color: var(--text-soft); }
+  .info-grid .value { color: var(--text); font-weight: 600; }
+  .info-grid .value.no { color: #c44; }
+  .info-grid .value.yes { color: var(--green); }
+
+  .review-quote {
+    margin-top: 14px; padding: 10px 12px;
+    background: #fafbfd; border-left: 3px solid var(--yellow);
+    font-size: 12.5px; color: var(--text); font-style: italic; line-height: 1.5;
+    border-radius: 4px;
+  }
+  .review-quote .author { display: block; margin-top: 4px; font-style: normal; font-size: 11px; color: var(--text-soft); }
+
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  .btn {
+    flex: 1; padding: 11px; border: none; border-radius: 10px;
+    font-size: 13.5px; font-weight: 600; cursor: pointer; font-family: inherit;
+    transition: opacity 0.15s ease;
+  }
+  .btn:active { opacity: 0.7; }
+  .btn-primary { background: var(--navy); color: #fff; }
+  .btn-secondary { background: #f0f2f8; color: var(--navy); }
+
+  /* ===== Toast ===== */
+  .toast {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(120%);
+    background: var(--navy); color: #fff; padding: 10px 18px; border-radius: 24px;
+    font-size: 13px; box-shadow: var(--shadow);
+    transition: transform 0.3s ease; z-index: 2000;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* ===== Mock banner ===== */
+  .mock-banner {
+    position: absolute; top: 0; left: 0; right: 0;
+    background: var(--yellow); color: var(--navy);
+    font-size: 11px; font-weight: 700; text-align: center; padding: 4px;
+    z-index: 1500; letter-spacing: 0.3px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="mock-banner">🛠 DEMO · 데이터는 시연용 가상 정보입니다</div>
+
+  <div class="header" style="padding-top: 28px;">
+    <div class="brand">
+      <div>
+        <h1><span class="emoji">🐾👶</span>PawKids Map</h1>
+        <div class="tag">함께 갈 수 있는 곳, 지도 위에서</div>
+      </div>
+      <button class="gear" title="설정">⚙</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="search">
+      <span class="search-icon">🔍</span>
+      <input id="searchInput" type="text" placeholder="장소명·지역 검색 (예: 성수, 카페)" />
+    </div>
+    <div class="filters">
+      <button class="filter-chip pet" data-filter="pet">🐾 반려동물</button>
+      <button class="filter-chip kid" data-filter="kid">👶 아이 동반</button>
+      <button class="filter-chip verified" data-filter="verified">✅ 인증만</button>
+      <button class="filter-chip" data-filter="reset">전체보기</button>
+    </div>
+  </div>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="status"><span class="count" id="count">12</span>곳 표시</div>
+    <div class="legend">
+      <div class="legend-row"><span class="legend-dot dot-pet"></span>반려동물 OK</div>
+      <div class="legend-row"><span class="legend-dot dot-kid"></span>아이 동반 OK</div>
+      <div class="legend-row"><span class="legend-dot dot-both"></span>둘 다 OK</div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="panel-handle"></div>
+    <button class="panel-close" id="panelClose">✕</button>
+    <div class="panel-body" id="panelBody"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ============ Mock Data ============
+const places = [
+  {
+    id: 1, name: "카페 무드", category: "카페", area: "강남",
+    lat: 37.4985, lng: 127.0282, rating: 4.7, visits: 23,
+    types: ["pet", "kid"], verified: true,
+    pet: { entry: "실내 가능", weight: "10kg 이하", leash: "필수", facility: "물그릇·간식 제공", fee: "추가요금 없음" },
+    kid: { kidsZone: "있음", stroller: "가능", highchair: "2대", changing: "있음", menu: "있음", age: "제한 없음" },
+    review: "강아지 물그릇도 챙겨주시고 아이 의자도 있어서 패밀리·반려인 모두에게 천국이에요!"
+  },
+  {
+    id: 2, name: "성수 도그 살롱 카페", category: "카페", area: "성수",
+    lat: 37.5447, lng: 127.0557, rating: 4.6, visits: 18,
+    types: ["pet"], verified: true,
+    pet: { entry: "실내 전체", weight: "제한 없음", leash: "필수", facility: "전용 놀이공간 + 펫 메뉴", fee: "추가요금 없음" },
+    kid: null,
+    review: "대형견도 환영해주는 흔치 않은 카페. 펫 메뉴 퀄리티가 진짜 좋아요."
+  },
+  {
+    id: 3, name: "잠실 키즈카페 도토리", category: "카페", area: "잠실",
+    lat: 37.5133, lng: 127.1003, rating: 4.4, visits: 31,
+    types: ["kid"], verified: true,
+    pet: null,
+    kid: { kidsZone: "전체 키즈존", stroller: "가능", highchair: "다수", changing: "2곳", menu: "있음", age: "0~7세 환영" },
+    review: "엄마들 모임 장소로 최고. 기저귀 교환대도 깨끗하고 직원분들도 친절해요."
+  },
+  {
+    id: 4, name: "한강공원 반포지구", category: "공원", area: "반포",
+    lat: 37.5106, lng: 126.9966, rating: 4.8, visits: 47,
+    types: ["pet", "kid"], verified: false,
+    pet: { entry: "전체 가능", weight: "제한 없음", leash: "필수 (배변봉투 의무)", facility: "음수대", fee: "무료" },
+    kid: { kidsZone: "유아 놀이터 별도", stroller: "가능", highchair: "-", changing: "공중화장실 내", menu: "-", age: "전 연령" },
+    review: "산책 코스로 정말 좋아요. 유모차 산책로도 평탄하고 강아지 산책도 안전합니다."
+  },
+  {
+    id: 5, name: "가로수길 브런치 모먼트", category: "식당", area: "신사",
+    lat: 37.5208, lng: 127.0227, rating: 4.5, visits: 14,
+    types: ["kid"], verified: true,
+    pet: null,
+    kid: { kidsZone: "없음", stroller: "가능", highchair: "1대", changing: "없음", menu: "있음 (어린이 팬케이크)", age: "12개월 이상" },
+    review: "유모차 들고 들어갈 수 있어 좋았어요. 어린이 메뉴도 수준급."
+  },
+  {
+    id: 6, name: "이태원 도그파크 카페", category: "카페", area: "이태원",
+    lat: 37.5345, lng: 126.9947, rating: 4.5, visits: 16,
+    types: ["pet"], verified: true,
+    pet: { entry: "실내·테라스", weight: "20kg 이하", leash: "실내만 필수", facility: "실내 놀이공간", fee: "5,000원 (간식 포함)" },
+    kid: null,
+    review: "강아지가 자유롭게 뛸 수 있는 실내 공간이 있어 비 오는 날 최고!"
+  },
+  {
+    id: 7, name: "압구정 패밀리 비스트로", category: "식당", area: "압구정",
+    lat: 37.5275, lng: 127.0286, rating: 4.6, visits: 22,
+    types: ["pet", "kid"], verified: true,
+    pet: { entry: "테라스만", weight: "10kg 이하", leash: "필수", facility: "물그릇", fee: "추가요금 없음" },
+    kid: { kidsZone: "없음", stroller: "가능", highchair: "3대", changing: "있음", menu: "있음", age: "제한 없음" },
+    review: "테라스에서 강아지랑, 실내에서는 아이랑. 가족 외식 1순위로 등극!"
+  },
+  {
+    id: 8, name: "성수 우드 카페", category: "카페", area: "성수",
+    lat: 37.5440, lng: 127.0557, rating: 4.7, visits: 19,
+    types: ["pet", "kid"], verified: false,
+    pet: { entry: "실내 가능", weight: "15kg 이하", leash: "필수", facility: "물그릇", fee: "추가요금 없음" },
+    kid: { kidsZone: "없음", stroller: "가능", highchair: "1대", changing: "없음", menu: "없음", age: "제한 없음" },
+    review: "감성 카페인데 동반 정책도 유연해요. 사진 찍기도 좋습니다."
+  },
+  {
+    id: 9, name: "연남 그린파크", category: "공원", area: "연남",
+    lat: 37.5613, lng: 126.9244, rating: 4.5, visits: 35,
+    types: ["pet", "kid"], verified: false,
+    pet: { entry: "전체 가능", weight: "제한 없음", leash: "필수", facility: "음수대 다수", fee: "무료" },
+    kid: { kidsZone: "유아 놀이터", stroller: "가능", highchair: "-", changing: "공중화장실", menu: "-", age: "전 연령" },
+    review: "주말 피크닉 명소. 반려견과 아이 모두 즐겁게 뛸 수 있어요."
+  },
+  {
+    id: 10, name: "강남 키즈존 트리하우스", category: "식당", area: "강남",
+    lat: 37.5005, lng: 127.0265, rating: 4.3, visits: 27,
+    types: ["kid"], verified: true,
+    pet: null,
+    kid: { kidsZone: "전체 키즈존", stroller: "가능", highchair: "다수", changing: "전용", menu: "있음 (3종)", age: "0~10세" },
+    review: "어린이 시설은 서울 최상급. 부모도 편하게 식사할 수 있어요."
+  },
+  {
+    id: 11, name: "한남 펫 베이커리", category: "카페", area: "한남",
+    lat: 37.5340, lng: 127.0010, rating: 4.7, visits: 11,
+    types: ["pet"], verified: true,
+    pet: { entry: "실내 전체", weight: "제한 없음", leash: "권장", facility: "펫 베이커리·물그릇", fee: "추가요금 없음" },
+    kid: null,
+    review: "강아지용 케이크 종류 다양! 생일 챙겨주기 좋아요."
+  },
+  {
+    id: 12, name: "서울숲", category: "공원", area: "성수",
+    lat: 37.5444, lng: 127.0376, rating: 4.9, visits: 64,
+    types: ["pet", "kid"], verified: false,
+    pet: { entry: "전체 가능", weight: "제한 없음", leash: "필수", facility: "음수대·반려견 놀이터", fee: "무료" },
+    kid: { kidsZone: "전용 놀이터", stroller: "가능", highchair: "-", changing: "공중화장실", menu: "-", age: "전 연령" },
+    review: "반려견 전용 놀이터가 있어 마음껏 풀어줄 수 있어요. 가족 나들이 최고!"
+  }
+];
+
+// ============ Map Setup ============
+const map = L.map('map', { zoomControl: true, attributionControl: false }).setView([37.5326, 127.0246], 12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+}).addTo(map);
+L.control.attribution({ prefix: false }).addAttribution('© OpenStreetMap · PawKids Map Demo').addTo(map);
+
+// ============ Custom Pin Icon ============
+function makeIcon(types, verified) {
+  let cls = 'pawkid-pin';
+  let icons = '';
+  if (types.includes('pet') && types.includes('kid')) { cls += ' both'; icons = '🐾👶'; }
+  else if (types.includes('pet')) { cls += ' pet'; icons = '🐾'; }
+  else if (types.includes('kid')) { cls += ' kid'; icons = '👶'; }
+  if (verified) cls += ' verified';
+  return L.divIcon({
+    className: '',
+    html: `<div class="${cls}"><div class="icons">${icons}</div></div>`,
+    iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -36],
+  });
+}
+
+// ============ Markers ============
+let markers = [];
+function renderMarkers(filterFn) {
+  markers.forEach(m => map.removeLayer(m.layer));
+  markers = [];
+  let count = 0;
+  places.forEach(p => {
+    if (filterFn && !filterFn(p)) return;
+    const layer = L.marker([p.lat, p.lng], { icon: makeIcon(p.types, p.verified) }).addTo(map);
+    layer.on('click', () => openPanel(p));
+    markers.push({ place: p, layer });
+    count++;
+  });
+  document.getElementById('count').textContent = count;
+}
+renderMarkers();
+
+// ============ Panel ============
+const panel = document.getElementById('panel');
+const panelBody = document.getElementById('panelBody');
+
+function openPanel(p) {
+  const verifiedBadge = p.verified
+    ? `<span class="badge verified">✅ 업주 인증</span>`
+    : `<span class="badge verified" style="background:#f0f2f8;color:#888">⚪ 미인증</span>`;
+  const visitBadge = `<span class="badge visits">🙋 방문 검증 ${p.visits}회</span>`;
+
+  let petBadge = '', kidBadge = '';
+  if (p.types.includes('pet')) petBadge = `<span class="badge pet">🐾 반려동물 OK</span>`;
+  if (p.types.includes('kid')) kidBadge = `<span class="badge kid">👶 아이 동반 OK</span>`;
+
+  let petSection = '';
+  if (p.pet) {
+    petSection = `
+      <div class="info-section">
+        <h3>🐾 반려동물 정보</h3>
+        <div class="info-grid">
+          <div class="row"><span class="label">입장</span><span class="value yes">${p.pet.entry}</span></div>
+          <div class="row"><span class="label">체중</span><span class="value">${p.pet.weight}</span></div>
+          <div class="row"><span class="label">리드줄</span><span class="value">${p.pet.leash}</span></div>
+          <div class="row"><span class="label">시설</span><span class="value">${p.pet.facility}</span></div>
+          <div class="row"><span class="label">추가요금</span><span class="value">${p.pet.fee}</span></div>
+        </div>
+      </div>`;
+  }
+  let kidSection = '';
+  if (p.kid) {
+    kidSection = `
+      <div class="info-section">
+        <h3>👶 아이 동반 정보</h3>
+        <div class="info-grid">
+          <div class="row"><span class="label">키즈존</span><span class="value">${p.kid.kidsZone}</span></div>
+          <div class="row"><span class="label">유모차</span><span class="value yes">${p.kid.stroller}</span></div>
+          <div class="row"><span class="label">하이체어</span><span class="value">${p.kid.highchair}</span></div>
+          <div class="row"><span class="label">기저귀대</span><span class="value">${p.kid.changing}</span></div>
+          <div class="row"><span class="label">어린이메뉴</span><span class="value">${p.kid.menu}</span></div>
+          <div class="row"><span class="label">연령</span><span class="value">${p.kid.age}</span></div>
+        </div>
+      </div>`;
+  }
+
+  panelBody.innerHTML = `
+    <span class="place-cat">${p.category}</span>
+    <span class="place-cat" style="background:#fff5e8;color:#8a6238">${p.area}</span>
+    <h2 class="place-name">${p.name}</h2>
+    <div class="place-meta">
+      <span class="star">★</span> ${p.rating}
+      <span class="dot">·</span> 방문 검증 ${p.visits}회
+    </div>
+    <div class="badges">${petBadge}${kidBadge}${verifiedBadge}${visitBadge}</div>
+    ${petSection}
+    ${kidSection}
+    <div class="review-quote">
+      "${p.review}"
+      <span class="author">— 최근 방문자 후기</span>
+    </div>
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="toast('상세 후기 페이지 (Mock)')">📝 상세 후기</button>
+      <button class="btn btn-primary" onclick="toast('길찾기 연결 (Mock)')">🗺 길찾기</button>
+    </div>
+  `;
+  panel.classList.add('open');
+  map.flyTo([p.lat, p.lng], 14, { duration: 0.6 });
+}
+
+document.getElementById('panelClose').onclick = () => panel.classList.remove('open');
+
+// ============ Filters ============
+const filterState = { pet: false, kid: false, verified: false };
+document.querySelectorAll('.filter-chip').forEach(chip => {
+  chip.onclick = () => {
+    const f = chip.dataset.filter;
+    if (f === 'reset') {
+      Object.keys(filterState).forEach(k => filterState[k] = false);
+      document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    } else {
+      filterState[f] = !filterState[f];
+      chip.classList.toggle('active', filterState[f]);
+    }
+    applyFilters();
+  };
+});
+
+const searchInput = document.getElementById('searchInput');
+searchInput.addEventListener('input', applyFilters);
+
+function applyFilters() {
+  const q = searchInput.value.trim().toLowerCase();
+  renderMarkers(p => {
+    if (filterState.pet && !p.types.includes('pet')) return false;
+    if (filterState.kid && !p.types.includes('kid')) return false;
+    if (filterState.verified && !p.verified) return false;
+    if (q) {
+      const hay = (p.name + ' ' + p.area + ' ' + p.category).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+// ============ Toast ============
+const toastEl = document.getElementById('toast');
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+}
+window.toast = toast;
+</script>
+</body>
+</html>
