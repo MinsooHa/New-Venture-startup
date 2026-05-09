@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+<title>PlacePass · 입장 정책 검색</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    --navy: #1f2d50;
+    --navy-soft: #3a4d7c;
+    --accent: #ffc857;
+    --green: #4faa6e;
+    --green-soft: #e2f1e7;
+    --blue: #4a8bc4;
+    --blue-soft: #e2eef7;
+    --brown: #b08762;
+    --brown-soft: #f6ecdf;
+    --red: #c0504d;
+    --red-soft: #fae3e2;
+    --purple: #8a4fad;
+    --purple-soft: #efe3f5;
+    --orange: #e09642;
+    --gray: #9aa0b3;
+    --bg: #f5f6fa;
+    --card: #ffffff;
+    --text: #1a1f3a;
+    --text-soft: #6a7196;
+    --border: #e3e6f0;
+    --shadow: 0 4px 16px rgba(31,45,80,0.10);
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--text); background: var(--bg); overflow: hidden;
+  }
+  .app {
+    display: flex; flex-direction: column; height: 100vh; max-width: 480px; margin: 0 auto;
+    background: var(--card); box-shadow: 0 0 24px rgba(31,45,80,0.08); position: relative;
+  }
+  @media (min-width: 600px) { .app { border-left: 1px solid var(--border); border-right: 1px solid var(--border); } }
+
+  /* Header */
+  .header {
+    padding: 28px 16px 12px;
+    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-soft) 100%);
+    color: #fff; flex-shrink: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; justify-content: space-between; }
+  .brand h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.4px; }
+  .brand .tag { font-size: 11px; color: var(--accent); font-weight: 500; margin-top: 3px; letter-spacing: 0.2px; }
+  .gear {
+    background: rgba(255,255,255,0.15); border: none; color: #fff;
+    width: 32px; height: 32px; border-radius: 50%; font-size: 14px; cursor: pointer;
+  }
+  .mock-banner {
+    position: absolute; top: 0; left: 0; right: 0;
+    background: var(--accent); color: var(--navy);
+    font-size: 11px; font-weight: 700; text-align: center; padding: 4px;
+    z-index: 1500; letter-spacing: 0.3px;
+  }
+
+  /* Controls */
+  .controls { padding: 10px 14px 12px; background: #fff; border-bottom: 1px solid var(--border); flex-shrink: 0; z-index: 9; }
+  .search { display: flex; align-items: center; gap: 8px; background: #f0f2f8; border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; }
+  .search input { flex: 1; border: none; background: transparent; font-size: 14px; outline: none; font-family: inherit; color: var(--text); }
+  .search input::placeholder { color: var(--text-soft); }
+  .search-icon { color: var(--text-soft); font-size: 14px; }
+
+  .filter-group-label { font-size: 10.5px; font-weight: 700; color: var(--text-soft); margin: 4px 0 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .filters { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
+  .filter-chip {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 5px 10px; border-radius: 14px; border: 1.5px solid var(--border);
+    background: #fff; font-size: 11.5px; font-weight: 600; color: var(--text-soft);
+    cursor: pointer; transition: all 0.18s ease; user-select: none; font-family: inherit;
+  }
+  .filter-chip:hover { border-color: var(--navy-soft); }
+  .filter-chip.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .filter-chip.kids-yes.active { background: var(--blue); border-color: var(--blue); }
+  .filter-chip.kids-no.active { background: var(--red); border-color: var(--red); }
+  .filter-chip.pet-yes.active { background: var(--brown); border-color: var(--brown); }
+  .filter-chip.pet-restricted.active { background: var(--orange); border-color: var(--orange); }
+
+  /* Map */
+  .map-wrap { flex: 1; position: relative; min-height: 0; }
+  #map { width: 100%; height: 100%; background: #e7ecf3; }
+
+  .pol-pin {
+    border: 2.5px solid #fff;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 8px rgba(31,45,80,0.35);
+    cursor: pointer; transition: transform 0.2s ease;
+    position: relative;
+  }
+  .pol-pin:hover { transform: rotate(-45deg) scale(1.15); }
+  .pol-pin .icons { transform: rotate(45deg); font-size: 12px; line-height: 1; white-space: nowrap; color: #fff; font-weight: 800; letter-spacing: -0.5px; }
+  .pol-pin.both-ok    { background: var(--green); }
+  .pol-pin.kids-only  { background: var(--blue); }
+  .pol-pin.pet-only   { background: var(--brown); }
+  .pol-pin.both-no    { background: var(--red); }
+  .pol-pin.partial    { background: var(--orange); }
+  .pol-pin.zoned      { background: var(--purple); }
+  .pol-pin.zoned::after {
+    content: "Z"; position: absolute; top: -5px; right: -5px;
+    background: var(--accent); color: var(--navy); font-size: 9px; font-weight: 900;
+    width: 14px; height: 14px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    transform: rotate(45deg); border: 2px solid #fff;
+  }
+  .pol-pin.official::before {
+    content: "✓"; position: absolute; top: -5px; left: -5px;
+    background: var(--accent); color: var(--navy); font-size: 9px; font-weight: 900;
+    width: 14px; height: 14px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    transform: rotate(45deg); border: 2px solid #fff;
+  }
+
+  /* Status & Legend */
+  .status {
+    position: absolute; top: 12px; left: 12px;
+    background: rgba(255,255,255,0.96); border-radius: 10px; padding: 6px 10px;
+    box-shadow: var(--shadow); font-size: 11.5px; font-weight: 600; color: var(--navy); z-index: 500;
+  }
+  .status .count { color: var(--accent); background: var(--navy); padding: 1px 6px; border-radius: 10px; margin-right: 4px; }
+
+  .legend {
+    position: absolute; top: 12px; right: 12px;
+    background: #fff; border-radius: 10px; padding: 8px 10px;
+    box-shadow: var(--shadow); font-size: 10.5px; color: var(--text-soft); z-index: 500;
+  }
+  .legend-row { display: flex; align-items: center; gap: 6px; margin: 1px 0; }
+  .legend-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+
+  /* Slide-up panel */
+  .panel {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: #fff; border-top-left-radius: 20px; border-top-right-radius: 20px;
+    box-shadow: 0 -8px 24px rgba(31,45,80,0.18);
+    transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+    z-index: 1000; max-height: 78%; overflow-y: auto;
+  }
+  .panel.open { transform: translateY(0); }
+  .panel-handle { width: 40px; height: 4px; background: #d1d6e3; border-radius: 2px; margin: 10px auto 0; }
+  .panel-close { position: absolute; top: 14px; right: 14px; background: #f0f2f8; border: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 16px; color: var(--text-soft); }
+
+  .panel-body { padding: 18px 18px 24px; }
+  .place-cat { display: inline-block; padding: 2px 8px; background: #f0f2f8; border-radius: 10px; font-size: 11px; font-weight: 700; color: var(--navy); margin-right: 5px; }
+  .place-cat.area { background: #fff5e8; color: #8a6238; }
+  .place-name { font-size: 19px; font-weight: 800; margin: 6px 0 4px; letter-spacing: -0.3px; }
+  .place-meta { font-size: 12px; color: var(--text-soft); }
+
+  /* Policy badges */
+  .pol-summary {
+    display: flex; gap: 8px; margin: 12px 0;
+  }
+  .pol-summary .item {
+    flex: 1; display: flex; align-items: center; gap: 8px;
+    padding: 10px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
+    border: 1.5px solid;
+  }
+  .pol-summary .item .icon { font-size: 18px; }
+  .pol-summary .item .label-wrap { display: flex; flex-direction: column; line-height: 1.2; }
+  .pol-summary .item .small { font-size: 10px; font-weight: 500; opacity: 0.75; margin-top: 1px; }
+  .pol-summary .item.allowed { background: var(--green-soft); border-color: var(--green); color: #2c6840; }
+  .pol-summary .item.restricted { background: #fff7e6; border-color: var(--orange); color: #8a5a18; }
+  .pol-summary .item.not_allowed { background: var(--red-soft); border-color: var(--red); color: #7a2a28; }
+  .pol-summary .item.unknown { background: #f0f2f8; border-color: var(--gray); color: #555; }
+
+  /* Restriction chips */
+  .chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+  .chip {
+    display: inline-block; padding: 3px 9px; border-radius: 12px;
+    font-size: 11px; font-weight: 600; background: #f0f2f8; color: var(--navy);
+  }
+  .chip.warn { background: #fff7e6; color: #8a5a18; }
+  .chip.amenity { background: var(--blue-soft); color: #2c5d8a; }
+
+  /* Verification */
+  .verify-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 14px; padding: 10px 12px;
+    background: #fafbfd; border-left: 3px solid var(--green); border-radius: 4px;
+    font-size: 11.5px;
+  }
+  .verify-row .tier { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--green); }
+  .verify-row .tier.t2 { color: var(--blue); }
+  .verify-row .tier.t3 { color: var(--orange); }
+  .verify-row .when { color: var(--text-soft); }
+
+  /* Zone view */
+  .zones { margin-top: 14px; }
+  .zones-title {
+    font-size: 13px; font-weight: 800; color: var(--purple);
+    display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
+  }
+  .zones-title .star { background: var(--purple); color: #fff; padding: 2px 8px; border-radius: 8px; font-size: 10px; }
+  .zone-card {
+    border: 1.5px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 8px; background: #fff;
+  }
+  .zone-name { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  .zone-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .zone-pol {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 700;
+  }
+  .zone-pol.allowed { background: var(--green-soft); color: #2c6840; }
+  .zone-pol.restricted { background: #fff7e6; color: #8a5a18; }
+  .zone-pol.not_allowed { background: var(--red-soft); color: #7a2a28; }
+
+  .info-section h3 {
+    font-size: 12.5px; font-weight: 700; margin: 14px 0 6px;
+    color: var(--navy); display: flex; align-items: center; gap: 6px;
+  }
+
+  .actions { display: flex; gap: 8px; margin-top: 18px; }
+  .btn { flex: 1; padding: 11px; border: none; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; transition: opacity 0.15s ease; }
+  .btn:active { opacity: 0.7; }
+  .btn-primary { background: var(--navy); color: #fff; }
+  .btn-secondary { background: #f0f2f8; color: var(--navy); }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 30px; left: 50%;
+    transform: translateX(-50%) translateY(120%);
+    background: var(--navy); color: #fff; padding: 10px 18px; border-radius: 24px;
+    font-size: 13px; box-shadow: var(--shadow);
+    transition: transform 0.3s ease; z-index: 2000;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="mock-banner">🛠 DEMO · 시연용 가상 정책 데이터</div>
+
+  <div class="header">
+    <div class="brand">
+      <div>
+        <h1>PlacePass</h1>
+        <div class="tag">맛집이 아니라, 들어갈 수 있는 곳을 찾으세요</div>
+      </div>
+      <button class="gear" title="설정">⚙</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="search">
+      <span class="search-icon">🔍</span>
+      <input id="searchInput" type="text" placeholder="성수에서 장소·카테고리 검색" />
+    </div>
+
+    <div class="filter-group-label">아이 정책</div>
+    <div class="filters">
+      <button class="filter-chip kids-yes" data-filter="kids_ok">👶 아이 OK</button>
+      <button class="filter-chip kids-no" data-filter="no_kids">🚫 노키즈만</button>
+    </div>
+
+    <div class="filter-group-label">반려동물 정책</div>
+    <div class="filters">
+      <button class="filter-chip pet-yes" data-filter="pet_ok">🐾 반려견 OK</button>
+      <button class="filter-chip pet-restricted" data-filter="small_only">소형견만</button>
+      <button class="filter-chip pet-restricted" data-filter="carrier">캐리어 필수</button>
+      <button class="filter-chip pet-restricted" data-filter="indoor">실내 가능</button>
+    </div>
+
+    <div class="filter-group-label">기타</div>
+    <div class="filters">
+      <button class="filter-chip" data-filter="stroller">유모차</button>
+      <button class="filter-chip" data-filter="zoned">🏛 구역별 정책</button>
+      <button class="filter-chip" data-filter="official">공식 출처</button>
+      <button class="filter-chip" data-filter="reset">전체보기</button>
+    </div>
+  </div>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="status"><span class="count" id="count">25</span>곳 표시</div>
+    <div class="legend">
+      <div class="legend-row"><span class="legend-dot" style="background:var(--green)"></span>둘 다 OK</div>
+      <div class="legend-row"><span class="legend-dot" style="background:var(--blue)"></span>아이만 OK</div>
+      <div class="legend-row"><span class="legend-dot" style="background:var(--brown)"></span>반려견만 OK</div>
+      <div class="legend-row"><span class="legend-dot" style="background:var(--orange)"></span>일부 제한</div>
+      <div class="legend-row"><span class="legend-dot" style="background:var(--red)"></span>둘 다 불가</div>
+      <div class="legend-row"><span class="legend-dot" style="background:var(--purple)"></span>구역별 정책</div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="panel-handle"></div>
+    <button class="panel-close" id="panelClose">✕</button>
+    <div class="panel-body" id="panelBody"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// =============================================================
+// PlacePass v2.0 — Seongsu MVP
+// 25 places · 4 categories (cafe, shop, museum/exhibition, restaurant)
+// 1 zone-based venue (museum)
+// =============================================================
+
+const RESTRICTION_LABELS = {
+  small_dogs_only: "소형견만",
+  weight_limit: "체중 제한",
+  carrier_required: "캐리어 필수",
+  leash_required: "리드줄 필수",
+  outdoor_only: "야외 좌석만",
+  certain_floors_only: "특정 층만",
+  stroller_not_allowed: "유모차 불가",
+  age_limit: "연령 제한",
+};
+
+const AMENITY_LABELS = {
+  baby_chair: "유아 의자",
+  diaper_station: "기저귀 교환대",
+  parking: "주차",
+  pet_water_bowl: "물그릇",
+  kids_menu: "어린이 메뉴",
+  nursing_room: "수유실",
+  stroller_friendly: "유모차 친화",
+};
+
+const POLICY_LABEL = {
+  allowed: "입장 가능",
+  restricted: "조건부 가능",
+  not_allowed: "입장 불가",
+  unknown: "정책 미확인",
+};
+
+const places = [
+  // === CAFES ===
+  { id:1, name:"어니언 성수", cat:"cafe", area:"성수1가", lat:37.5419, lng:127.0568,
+    kids_policy:"allowed", pet_policy:"restricted",
+    restrictions:["outdoor_only","leash_required"], amenities:["stroller_friendly","baby_chair"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-04-30" },
+  { id:2, name:"카페 할리스 성수", cat:"cafe", area:"성수1가", lat:37.5440, lng:127.0530,
+    kids_policy:"allowed", pet_policy:"not_allowed",
+    restrictions:[], amenities:["baby_chair","diaper_station","kids_menu"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-04-22" },
+  { id:3, name:"코지 라운지", cat:"cafe", area:"성수2가", lat:37.5460, lng:127.0589,
+    kids_policy:"not_allowed", pet_policy:"allowed",
+    restrictions:["leash_required"], amenities:["pet_water_bowl"],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-04-15" },
+  { id:4, name:"메사 카페", cat:"cafe", area:"성수1가", lat:37.5453, lng:127.0501,
+    kids_policy:"allowed", pet_policy:"restricted",
+    restrictions:["small_dogs_only","carrier_required"], amenities:["stroller_friendly"],
+    verification:{tier:3, owner:false, official:false}, last_checked:"2026-03-12" },
+  { id:5, name:"블루보틀 성수", cat:"cafe", area:"성수1가", lat:37.5435, lng:127.0552,
+    kids_policy:"allowed", pet_policy:"restricted",
+    restrictions:["outdoor_only"], amenities:["stroller_friendly"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-05-02" },
+  { id:6, name:"우드 카페 성수", cat:"cafe", area:"성수2가", lat:37.5478, lng:127.0566,
+    kids_policy:"allowed", pet_policy:"allowed",
+    restrictions:["leash_required"], amenities:["pet_water_bowl","baby_chair"],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-04-08" },
+  { id:7, name:"데일리 그라인드", cat:"cafe", area:"뚝섬", lat:37.5489, lng:127.0470,
+    kids_policy:"not_allowed", pet_policy:"not_allowed",
+    restrictions:["age_limit"], amenities:[],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-04-19", note:"노키즈존(7세 미만)·노펫" },
+  { id:8, name:"그라피티 카페", cat:"cafe", area:"성수1가", lat:37.5410, lng:127.0508,
+    kids_policy:"allowed", pet_policy:"allowed",
+    restrictions:["leash_required"], amenities:["stroller_friendly","baby_chair","pet_water_bowl"],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-04-25" },
+  { id:9, name:"에브리데이 카페", cat:"cafe", area:"성수2가", lat:37.5468, lng:127.0617,
+    kids_policy:"restricted", pet_policy:"not_allowed",
+    restrictions:["age_limit"], amenities:["diaper_station"],
+    verification:{tier:3, owner:false, official:false}, last_checked:"2026-02-28", note:"12개월 이상만 입장" },
+
+  // === SHOPS ===
+  { id:10, name:"ANTHRACITE 성수 편집숍", cat:"shop", area:"성수1가", lat:37.5425, lng:127.0580,
+    kids_policy:"allowed", pet_policy:"restricted",
+    restrictions:["carrier_required"], amenities:["stroller_friendly"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-04-29" },
+  { id:11, name:"LCDC 성수", cat:"shop", area:"성수2가", lat:37.5471, lng:127.0598,
+    kids_policy:"allowed", pet_policy:"restricted",
+    restrictions:["certain_floors_only"], amenities:["stroller_friendly","parking"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-04-18", note:"반려견은 1층만 가능" },
+  { id:12, name:"무신사 스튜디오", cat:"shop", area:"성수1가", lat:37.5438, lng:127.0541,
+    kids_policy:"allowed", pet_policy:"not_allowed",
+    restrictions:[], amenities:["stroller_friendly"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-04-21" },
+  { id:13, name:"디뮤지엄 숍", cat:"shop", area:"성수2가", lat:37.5482, lng:127.0571,
+    kids_policy:"allowed", pet_policy:"restricted",
+    restrictions:["small_dogs_only","carrier_required"], amenities:["stroller_friendly"],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-04-10" },
+  { id:14, name:"텐바이텐 성수", cat:"shop", area:"성수1가", lat:37.5446, lng:127.0524,
+    kids_policy:"allowed", pet_policy:"not_allowed",
+    restrictions:[], amenities:["stroller_friendly","baby_chair"],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-04-03" },
+  { id:15, name:"도화서길 빈티지", cat:"shop", area:"뚝섬", lat:37.5495, lng:127.0451,
+    kids_policy:"not_allowed", pet_policy:"restricted",
+    restrictions:["small_dogs_only","carrier_required"], amenities:[],
+    verification:{tier:3, owner:false, official:false}, last_checked:"2026-03-20", note:"소품 파손 위험" },
+  { id:16, name:"그릇가게 마쉬", cat:"shop", area:"성수2가", lat:37.5463, lng:127.0606,
+    kids_policy:"restricted", pet_policy:"not_allowed",
+    restrictions:["age_limit"], amenities:[],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-04-12", note:"보호자 동반·만지지 않기" },
+
+  // === MUSEUMS / EXHIBITIONS ===
+  { id:17, name:"성수 컬쳐 뮤지엄", cat:"museum", area:"성수1가", lat:37.5430, lng:127.0590,
+    kids_policy:"allowed", pet_policy:"restricted",
+    restrictions:[], amenities:["parking","stroller_friendly","baby_chair","diaper_station"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-05-04",
+    zones:[
+      { name:"전시실", kids_policy:"allowed", pet_policy:"not_allowed",
+        restrictions:["stroller_not_allowed"], note:"유모차 사물함 보관 가능" },
+      { name:"기념품숍", kids_policy:"allowed", pet_policy:"restricted",
+        restrictions:["small_dogs_only","carrier_required"] },
+      { name:"카페 라운지", kids_policy:"allowed", pet_policy:"restricted",
+        restrictions:["outdoor_only"] },
+      { name:"키즈 워크숍 룸", kids_policy:"allowed", pet_policy:"not_allowed",
+        restrictions:["age_limit"], note:"4~10세 전용" },
+    ]},
+  { id:18, name:"성수 갤러리 SACA", cat:"museum", area:"성수2가", lat:37.5476, lng:127.0584,
+    kids_policy:"allowed", pet_policy:"not_allowed",
+    restrictions:[], amenities:["stroller_friendly"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-04-16", note:"작품 보호 위해 반려동물 불가" },
+  { id:19, name:"디자인 스튜디오 전시", cat:"museum", area:"성수1가", lat:37.5415, lng:127.0545,
+    kids_policy:"restricted", pet_policy:"restricted",
+    restrictions:["age_limit","small_dogs_only","carrier_required"], amenities:[],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-04-05", note:"5세 이상 권장" },
+  { id:20, name:"팩토리 갤러리", cat:"museum", area:"성수2가", lat:37.5485, lng:127.0552,
+    kids_policy:"allowed", pet_policy:"not_allowed",
+    restrictions:[], amenities:["stroller_friendly"],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-03-28" },
+
+  // === RESTAURANTS ===
+  { id:21, name:"성수 일식당 사쿠라", cat:"restaurant", area:"성수1가", lat:37.5422, lng:127.0537,
+    kids_policy:"not_allowed", pet_policy:"not_allowed",
+    restrictions:["age_limit"], amenities:["parking"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-04-26", note:"노키즈존(12세 미만)" },
+  { id:22, name:"패밀리 비스트로 성수", cat:"restaurant", area:"성수1가", lat:37.5448, lng:127.0563,
+    kids_policy:"allowed", pet_policy:"restricted",
+    restrictions:["outdoor_only"], amenities:["baby_chair","diaper_station","kids_menu","parking"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-05-01" },
+  { id:23, name:"분식왕 성수점", cat:"restaurant", area:"성수2가", lat:37.5469, lng:127.0613,
+    kids_policy:"allowed", pet_policy:"not_allowed",
+    restrictions:[], amenities:["baby_chair","kids_menu"],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-04-09" },
+  { id:24, name:"한우 식당 성수가", cat:"restaurant", area:"뚝섬", lat:37.5491, lng:127.0498,
+    kids_policy:"restricted", pet_policy:"not_allowed",
+    restrictions:["age_limit"], amenities:["parking"],
+    verification:{tier:1, owner:true, official:true}, last_checked:"2026-04-14", note:"24개월 이상만" },
+  { id:25, name:"비건 키친 성수", cat:"restaurant", area:"성수1가", lat:37.5432, lng:127.0512,
+    kids_policy:"allowed", pet_policy:"restricted",
+    restrictions:["outdoor_only"], amenities:["baby_chair","stroller_friendly"],
+    verification:{tier:2, owner:true, official:false}, last_checked:"2026-04-23" },
+];
+
+// =============================================================
+// Pin classification
+// =============================================================
+function pinClass(p) {
+  if (p.zones && p.zones.length) return "zoned";
+  const k = p.kids_policy, t = p.pet_policy;
+  if (k === "allowed" && t === "allowed") return "both-ok";
+  if (k === "not_allowed" && t === "not_allowed") return "both-no";
+  if (k === "allowed" && t === "not_allowed") return "kids-only";
+  if (k === "not_allowed" && t === "allowed") return "pet-only";
+  return "partial"; // restricted somewhere
+}
+function pinIcons(p) {
+  if (p.zones && p.zones.length) return "🏛";
+  const k = p.kids_policy, t = p.pet_policy;
+  let s = "";
+  if (k === "allowed") s += "👶";
+  else if (k === "restricted") s += "👶?";
+  else if (k === "not_allowed") s += "🚫";
+  if (t === "allowed") s += "🐾";
+  else if (t === "restricted") s += "🐾?";
+  return s || "·";
+}
+
+// =============================================================
+// Map setup
+// =============================================================
+const map = L.map('map', { zoomControl: true, attributionControl: false }).setView([37.5450, 127.0556], 14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+L.control.attribution({ prefix: false }).addAttribution('© OpenStreetMap · PlacePass Demo').addTo(map);
+
+function makeIcon(p) {
+  let cls = "pol-pin " + pinClass(p);
+  if (p.verification && p.verification.official) cls += " official";
+  return L.divIcon({
+    className: '',
+    html: `<div class="${cls}"><div class="icons">${pinIcons(p)}</div></div>`,
+    iconSize: [32, 32], iconAnchor: [16, 32], popupAnchor: [0, -32],
+  });
+}
+
+let markers = [];
+function renderMarkers(filterFn) {
+  markers.forEach(m => map.removeLayer(m.layer));
+  markers = [];
+  let count = 0;
+  places.forEach(p => {
+    if (filterFn && !filterFn(p)) return;
+    const layer = L.marker([p.lat, p.lng], { icon: makeIcon(p) }).addTo(map);
+    layer.on('click', () => openPanel(p));
+    markers.push({ place: p, layer });
+    count++;
+  });
+  document.getElementById('count').textContent = count;
+}
+renderMarkers();
+
+// =============================================================
+// Panel rendering
+// =============================================================
+const panel = document.getElementById('panel');
+const panelBody = document.getElementById('panelBody');
+
+function policyItem(label, icon, policy, note) {
+  const cls = policy;
+  const txt = POLICY_LABEL[policy] || "미확인";
+  return `<div class="item ${cls}">
+    <div class="icon">${icon}</div>
+    <div class="label-wrap">
+      <div>${label}</div>
+      <div class="small">${txt}${note ? " · " + note : ""}</div>
+    </div>
+  </div>`;
+}
+
+function chipsHTML(arr, dict, cls) {
+  if (!arr || !arr.length) return "";
+  return arr.map(k => `<span class="chip ${cls||""}">${dict[k] || k}</span>`).join("");
+}
+
+function tierBadge(v) {
+  if (v.tier === 1) return `<div class="tier">✅ Tier 1 · 공식 출처 인증</div>`;
+  if (v.tier === 2) return `<div class="tier t2">🔵 Tier 2 · 운영자 등록</div>`;
+  return `<div class="tier t3">🟡 Tier 3 · 사용자 검증</div>`;
+}
+
+function freshnessText(date) {
+  const today = new Date("2026-05-09");
+  const d = new Date(date);
+  const diff = Math.round((today - d) / (1000*60*60*24));
+  if (diff <= 30) return `${diff}일 전 확인`;
+  if (diff <= 60) return `<span style="color:var(--orange)">${diff}일 전 확인</span>`;
+  return `<span style="color:var(--red)">⚠ ${diff}일 전 (오래됨)</span>`;
+}
+
+function catLabel(c) { return ({cafe:"카페", shop:"상점", museum:"박물관·전시", restaurant:"식당"})[c] || c; }
+
+function zonesHTML(p) {
+  if (!p.zones) return "";
+  const zh = p.zones.map(z => {
+    const restrictionChips = chipsHTML(z.restrictions, RESTRICTION_LABELS, "warn");
+    return `
+      <div class="zone-card">
+        <div class="zone-name">📍 ${z.name}</div>
+        <div class="zone-row">
+          <span class="zone-pol ${z.kids_policy}">👶 ${POLICY_LABEL[z.kids_policy]}</span>
+          <span class="zone-pol ${z.pet_policy}">🐾 ${POLICY_LABEL[z.pet_policy]}</span>
+        </div>
+        ${restrictionChips ? `<div class="chips" style="margin-top:6px">${restrictionChips}</div>` : ""}
+        ${z.note ? `<div style="font-size:11px;color:var(--text-soft);margin-top:5px">↳ ${z.note}</div>` : ""}
+      </div>
+    `;
+  }).join("");
+  return `
+    <div class="zones">
+      <div class="zones-title">🏛 구역별 정책 <span class="star">ZONE</span></div>
+      ${zh}
+      <div style="font-size:11px;color:var(--text-soft);margin-top:4px">
+        ※ 같은 장소 안에서도 구역마다 정책이 다릅니다 — PlacePass의 핵심 차별화 기능
+      </div>
+    </div>
+  `;
+}
+
+function openPanel(p) {
+  const restrictionChips = chipsHTML(p.restrictions, RESTRICTION_LABELS, "warn");
+  const amenityChips = chipsHTML(p.amenities, AMENITY_LABELS, "amenity");
+  const noteHTML = p.note ? `<div style="font-size:11.5px;color:var(--text-soft);margin-top:6px">↳ ${p.note}</div>` : "";
+
+  panelBody.innerHTML = `
+    <span class="place-cat">${catLabel(p.cat)}</span>
+    <span class="place-cat area">${p.area}</span>
+    <h2 class="place-name">${p.name}</h2>
+    <div class="place-meta">📍 ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</div>
+
+    <div class="pol-summary">
+      ${policyItem("아이", "👶", p.kids_policy)}
+      ${policyItem("반려견", "🐾", p.pet_policy)}
+    </div>
+    ${noteHTML}
+
+    ${restrictionChips ? `
+      <div class="info-section">
+        <h3>⚠ 제한 조건</h3>
+        <div class="chips">${restrictionChips}</div>
+      </div>` : ""}
+
+    ${amenityChips ? `
+      <div class="info-section">
+        <h3>🛎 편의시설</h3>
+        <div class="chips">${amenityChips}</div>
+      </div>` : ""}
+
+    ${zonesHTML(p)}
+
+    <div class="verify-row">
+      ${tierBadge(p.verification)}
+      <div class="when">📅 ${freshnessText(p.last_checked)}</div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="toast('정책 변경 신고 (Mock)')">🚩 정책 신고</button>
+      <button class="btn btn-primary" onclick="toast('길찾기 연결 (Mock)')">🗺 길찾기</button>
+    </div>
+  `;
+  panel.classList.add('open');
+  map.flyTo([p.lat, p.lng], 16, { duration: 0.6 });
+}
+
+document.getElementById('panelClose').onclick = () => panel.classList.remove('open');
+
+// =============================================================
+// Filters
+// =============================================================
+const filterState = {
+  kids_ok: false, no_kids: false,
+  pet_ok: false, small_only: false, carrier: false, indoor: false,
+  stroller: false, zoned: false, official: false
+};
+
+document.querySelectorAll('.filter-chip').forEach(chip => {
+  chip.onclick = () => {
+    const f = chip.dataset.filter;
+    if (f === 'reset') {
+      Object.keys(filterState).forEach(k => filterState[k] = false);
+      document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    } else {
+      filterState[f] = !filterState[f];
+      chip.classList.toggle('active', filterState[f]);
+    }
+    applyFilters();
+  };
+});
+
+const searchInput = document.getElementById('searchInput');
+searchInput.addEventListener('input', applyFilters);
+
+function applyFilters() {
+  const q = searchInput.value.trim().toLowerCase();
+  renderMarkers(p => {
+    if (filterState.kids_ok && p.kids_policy !== "allowed") return false;
+    if (filterState.no_kids && p.kids_policy !== "not_allowed") return false;
+    if (filterState.pet_ok && p.pet_policy !== "allowed") return false;
+    if (filterState.small_only && !(p.restrictions||[]).includes("small_dogs_only")) return false;
+    if (filterState.carrier && !(p.restrictions||[]).includes("carrier_required")) return false;
+    if (filterState.indoor) {
+      // pet must be allowed or restricted but NOT outdoor_only
+      if (p.pet_policy === "not_allowed") return false;
+      if ((p.restrictions||[]).includes("outdoor_only")) return false;
+    }
+    if (filterState.stroller && !(p.amenities||[]).includes("stroller_friendly")) return false;
+    if (filterState.zoned && !(p.zones && p.zones.length)) return false;
+    if (filterState.official && !(p.verification && p.verification.official)) return false;
+    if (q) {
+      const hay = (p.name + " " + p.area + " " + catLabel(p.cat)).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+// =============================================================
+// Toast
+// =============================================================
+const toastEl = document.getElementById('toast');
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+}
+window.toast = toast;
+
+// =============================================================
+// Auto-open zoned demo place after 1s for clarity (optional UX hint)
+// =============================================================
+setTimeout(() => {
+  const hint = document.createElement('div');
+  hint.style.cssText = 'position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:var(--purple);color:#fff;padding:8px 14px;border-radius:20px;font-size:12px;font-weight:600;box-shadow:var(--shadow);z-index:600;cursor:pointer;animation:pulse 1.5s infinite';
+  hint.textContent = '💡 보라색 핀(성수 컬쳐 뮤지엄)을 눌러 구역별 정책 보기';
+  hint.onclick = () => {
+    const target = places.find(p => p.zones);
+    if (target) openPanel(target);
+    hint.remove();
+  };
+  document.querySelector('.map-wrap').appendChild(hint);
+  setTimeout(() => hint.remove(), 9000);
+}, 1200);
+</script>
+</body>
+</html>
